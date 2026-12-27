@@ -1,11 +1,10 @@
-module BinaryCalc(InA,InB,In0,SEL,InputKey,Clk,ValidCmd,Reset,RW,TxDone,CalcBusy,Addr,Din,ConfigDiv,
+module BinaryCalc(InA,InB,In0,SEL,InputKey,Clk,ValidCmd,Reset,RW,CalcBusy,Addr,Din,ConfigDiv,
 ClkTx,DoutValid,DataOut);
   input wire [7:0]InA;
   input wire[7:0]InB;
   input wire [7:0]In0;
   input wire [7:0]SEL;
   
-  input wire TxDone;
   input wire InputKey;
   input wire Clk;
   input wire ValidCmd;
@@ -136,8 +135,12 @@ module ALU(a,b,sel,out,flag,carry);
   output  reg carry;
   reg[8:0] temp;
   
+  reg[15:0] prod;
   always @(*) begin
-    flag = 0;
+    carry = 1'b0;
+	temp  = 9'd0;
+	prod  = 16'd0;
+    flag = 4'd0;
     if(sel==4'd0) begin
     	temp = a+b;
     	out = temp[7:0]; 
@@ -153,15 +156,18 @@ module ALU(a,b,sel,out,flag,carry);
       end
     end
     else if(sel==4'd2) begin
-      out = a*b;
-      if(a>4'd15 && b>4'd15) begin
-        flag=4'd2;
-      end
+      prod = a * b;
+	  out  = prod[7:0];
+	  if (prod > 16'd255) begin
+ 	  flag = 4'd2;
+		end
     end
     else if(sel==4'd3) begin
-      out = a/b;
-      if(a<b) begin
-        flag=4'd3;
+      if(b==8'd0) begin
+        out = 8'd0;
+        flag=4'd4;
+      end else begin
+        out = a/b;
       end
     end
     else if(sel==4'd4) begin
@@ -597,4 +603,5 @@ endmodule
       endcase
     end
   end
+
 endmodule
