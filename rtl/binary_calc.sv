@@ -17,10 +17,10 @@ ClkTx,DoutValid,DataOut);
   input wire [3:0]Din;
   input wire ConfigDiv;
   
-  output reg CalcBusy;
-  output reg DoutValid;
-  output reg DataOut;
-  output reg ClkTx;
+  output wire CalcBusy;
+  output wire DoutValid;
+  output wire DataOut;
+  output wire ClkTx;
   
   wire Active_wire;
   wire Mode_wire;
@@ -66,9 +66,9 @@ ClkTx,DoutValid,DataOut);
   wire [31:0]ConcatOutTmp;
   wire [31:0]TxDinTmp;
   
-  m1 myM1(.InA(InA),.In0(In0),.sel(N_Active),.out(MuxInATmp));
-  m2 myM2(.InB(InB),.In0(In0),.sel(N_Active),.out(MuxInBTmp));
-  m3 myM3(.SEL(SEL),.In0(In0),.sel(N_Active),.out(MuxSelTmp));
+  m1 myM1(.InA(InA),.In0(In0),.sel(Active_wire),.out(MuxInATmp));
+  m2 myM2(.InB(InB),.In0(In0),.sel(Active_wire),.out(MuxInBTmp));
+  m3 myM3(.SEL(SEL),.In0(In0),.sel(Active_wire),.out(MuxSelTmp));
   
   ALU myALU(.a(MuxInATmp), .b(MuxInBTmp),.sel(MuxSelTmp) ,.out(AluOutTmp), .flag(AluFlagTmp));
   
@@ -235,8 +235,6 @@ endmodule
   always @(posedge Clk or posedge Reset) begin
     if (Reset) begin
      current_state <= IDLE;
-     Active <= 1'b0;
-     Mode   <= 1'b0;
     end
     else begin 
       current_state <= next_state;
@@ -520,7 +518,6 @@ endmodule
   always @(posedge Clk or posedge Reset) begin
     if(Reset) begin
       current_state <= idle;
-      TxDone <= 0;
    end
      else begin
        current_state<= next_state;
