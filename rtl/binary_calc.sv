@@ -334,7 +334,7 @@ output reg AccesMem, RWMem, SampleData,TransferData,Busy);
         end
       end
       READMEMORY: begin
-    	if(ValidCmd && Active && Mode && !RW) begin
+    	if(Active && Mode && !RW) begin
         next_state = SAMPLE_SERIAL;
        end else begin
         next_state = IDLE;
@@ -348,7 +348,7 @@ output reg AccesMem, RWMem, SampleData,TransferData,Busy);
          end
       end
        START_TRANSFER: begin
-         if (!TxDone && Active && !Mode) begin
+         if (!TxDone && Active) begin
           next_state = WAIT_TX_DONE;
          end else begin
            next_state=IDLE;
@@ -500,108 +500,101 @@ endmodule
                           
                           
                           
-  module serial_transceiver #(parameter DATA_WIDTH=32)(
-  input wire[DATA_WIDTH-1:0] DataIn,
-  input wire Sample, StartTx, Reset, Clk, ClkTx,
-  output reg Dout, TxBusy, TxDone);
-  
-  reg [DATA_WIDTH-1:0] shift_reg;
+ module serial_transceiver #(parameter DATA_WIDTH=32)(
+  input  wire [DATA_WIDTH-1:0] DataIn,
+  input  wire Sample, StartTx, Reset, Clk, ClkTx,
+  output reg  Dout, TxBusy, TxDone
+);
+
+  reg [DATA_WIDTH-1:0]           shift_reg;
   reg [$clog2(DATA_WIDTH+1)-1:0] bit_count;
-   
-  localparam idle=2'b00;
-  localparam load=2'b10;
-  localparam send=2'b01;
-  localparam done=2'b11;
-  
-  reg [1:0]current_state, next_state;
-  
+
+  localparam idle = 2'b00;
+  localparam load = 2'b10;
+  localparam send = 2'b01;
+  localparam done = 2'b11;
+
+  reg [1:0] current_state, next_state;
+
+ 
+  reg ClkTx_d;
   always @(posedge Clk or posedge Reset) begin
-    if(Reset) begin
-      current_state <= idle;
-   end
-     else begin
-       current_state<= next_state;
-     end
+    if (Reset) ClkTx_d <= 1'b0;
+    else       ClkTx_d <= ClkTx;
   end
+  wire tx_tick = ClkTx & ~ClkTx_d;
+
+  always @(posedge Clk or posedge Reset) begin
+    if (Reset) current_state <= idle;
+    else       current_state <= next_state;
+  end
+
   always @(*) begin
-    case(current_state) 
-      idle: begin
-          if (Sample && StartTx) begin
-        		next_state = idle;
-        end else if (Sample && !StartTx) begin
-                  next_state = idle;
-           end else if(StartTx && !Sample)
-                    next_state = load;
-            end
-       
-      
-    load: begin
-      next_state = send;
-      end
-      
-    send: begin
-       
-      if (bit_count == DATA_WIDTH) begin
-          next_state = done;
-        end else begin
-          next_state = send;                   
-       end
-    end
-    done: begin
-        next_state = idle;
-      end
-    default : next_state=idle;
-    endcase
-  end
-  
-      always @(posedge Clk or posedge Reset) begin
-    if(Reset) begin
-      shift_reg <= 0;
-      TxDone    <= 0;
-    end else begin
-            TxDone <= 0;
+    next_state = current_state;
     case (current_state)
       idle: begin
-         if (Sample && !StartTx) begin
-          shift_reg <= DataIn;
-          $display("Sample activ - DataIn stocat: %h", DataIn);
-        end
-        else if (Sample && StartTx) begin
-          $display("Eroare: Sample si StartTx active simultan");
-        end
+        if (StartTx && !Sample)
+          next_state = load;
       end
 
       load: begin
-        shift_reg <= DataIn;
+        next_state = send;
+      end
+
+      send: begin
+        if (bit_count == DATA_WIDTH && tx_tick)
+          next_state = done;
       end
 
       done: begin
-        TxDone <= 1;
+        next_state = idle;
       end
+
+      default: next_state = idle;
     endcase
-    end
   end
-  always @(posedge ClkTx or posedge Reset) begin
+
+  always @(posedge Clk or posedge Reset) begin
     if (Reset) begin
-    Dout <= 0;
-    bit_count <= 0;
-    TxBusy <= 0;
-  end else begin
-    case (current_state)
-       load: begin
-         bit_count <= 0;
+      shift_reg <= {DATA_WIDTH{1'b0}};
+      bit_count <= 0;
+      Dout      <= 1'b0;
+      TxBusy    <= 1'b0;
+      TxDone    <= 1'b0;
+    end else begin
+      TxDone <= 1'b0; 
+      case (current_state)
+        idle: begin
+          if (Sample && !StartTx) begin
+            shift_reg <= DataIn;
+            $display("Sample activ - DataIn stocat: %h", DataIn);
+          end else if (Sample && StartTx) begin
+            $display("Eroare: Sample si StartTx active simultan");
+          end
+        end
+
+        load: begin
+          bit_count <= 0;
+        end
+
+        send: begin
+          if (tx_tick) begin
+            if (bit_count < DATA_WIDTH) begin
+              TxBusy    <= 1'b1;
+              Dout      <= shift_reg[DATA_WIDTH-1];
+              shift_reg <= shift_reg << 1;
+              bit_count <= bit_count + 1'b1;
+            end else begin
+              TxBusy <= 1'b0;
+              Dout   <= 1'b0;
+            end
+          end
+        end
+
+        done: begin
+          TxDone <= 1'b1;
+        end
+      endcase
     end
-      send: begin
-        if (bit_count == 0) 
-        TxBusy <= 1;
-         else if (bit_count == DATA_WIDTH) 
-          TxBusy <= 0;
-        
-    	Dout <= shift_reg[DATA_WIDTH-1];
-    	shift_reg <= shift_reg << 1;
-    	bit_count <= bit_count + 1;
-      end
-    endcase
   end
-  end
-      endmodule
+endmodule
